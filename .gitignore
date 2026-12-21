@@ -1,0 +1,17 @@
+# Build artifacts
+*.exe
+*.pdb
+*.tmp
+*.log
+
+# Local state & browser profile
+browser_profile/
+config.txt
+output/
+Downloads/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.vs/
