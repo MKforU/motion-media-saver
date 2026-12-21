@@ -22,7 +22,8 @@ namespace MotionMediaSaver
         private TextBox txtOutputDir;
         private Button btnBrowse;
         private Button btnOpenDir;
-        private CheckBox chkMergeLivePhoto;
+        private CheckBox chkAndroidMotion;
+        private CheckBox chkAppleLive;
         private CheckBox chkKeepLiveMp4;
         private CheckBox chkConvertWebpToJpg;
         private Button btnImportClipboard;
@@ -140,36 +141,44 @@ namespace MotionMediaSaver
             // Options group
             GroupBox grpOptions = new GroupBox
             {
-                Text = "下载与合成选项",
+                Text = "下载与合成选项（实况照片格式可单独勾选或同时导出）",
                 Location = new Point(pad, 136),
                 Width = 732,
-                Height = 60,
+                Height = 82,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
-            chkMergeLivePhoto = new CheckBox
+            chkAndroidMotion = new CheckBox
             {
-                Text = "动态照片自动合成为安卓实况 JPG (MVIMG_*.jpg)",
+                Text = "安卓 Motion Photo (MVIMG_*.jpg)",
                 Location = new Point(14, 24),
                 AutoSize = true,
                 Checked = true
             };
+            chkAppleLive = new CheckBox
+            {
+                Text = "苹果 Live Photo (IMG_*.JPG + IMG_*.MOV 配对)",
+                Location = new Point(290, 24),
+                AutoSize = true,
+                Checked = false
+            };
             chkConvertWebpToJpg = new CheckBox
             {
                 Text = "静态 WebP 自动转 JPG",
-                Location = new Point(358, 24),
+                Location = new Point(14, 52),
                 AutoSize = true,
                 Checked = true
             };
             chkKeepLiveMp4 = new CheckBox
             {
                 Text = "同时保留动态 MP4 原文件",
-                Location = new Point(538, 24),
+                Location = new Point(290, 52),
                 AutoSize = true,
                 Checked = false
             };
 
-            grpOptions.Controls.Add(chkMergeLivePhoto);
+            grpOptions.Controls.Add(chkAndroidMotion);
+            grpOptions.Controls.Add(chkAppleLive);
             grpOptions.Controls.Add(chkConvertWebpToJpg);
             grpOptions.Controls.Add(chkKeepLiveMp4);
 
@@ -177,7 +186,7 @@ namespace MotionMediaSaver
             btnImportClipboard = new Button
             {
                 Text = "从剪贴板导入 JSON 下载",
-                Location = new Point(pad, 208),
+                Location = new Point(pad, 230),
                 Width = 188,
                 Height = 32,
                 BackColor = Color.FromArgb(42, 130, 228),
@@ -190,7 +199,7 @@ namespace MotionMediaSaver
             btnCopyScript = new Button
             {
                 Text = "定位用户脚本 (可选)",
-                Location = new Point(pad + 200, 208),
+                Location = new Point(pad + 200, 230),
                 Width = 158,
                 Height = 32
             };
@@ -199,7 +208,7 @@ namespace MotionMediaSaver
             btnCopyBookmarklet = new Button
             {
                 Text = "复制控制台提取代码 (可选)",
-                Location = new Point(pad + 370, 208),
+                Location = new Point(pad + 370, 230),
                 Width = 188,
                 Height = 32
             };
@@ -208,14 +217,14 @@ namespace MotionMediaSaver
             lblStatus = new Label
             {
                 Text = "就绪（本地服务端口: " + LISTEN_PORT + "）",
-                Location = new Point(pad, 252),
+                Location = new Point(pad, 274),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(24, 128, 56)
             };
 
             progressBar = new ProgressBar
             {
-                Location = new Point(pad, 278),
+                Location = new Point(pad, 300),
                 Width = 732,
                 Height = 18,
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
@@ -223,9 +232,9 @@ namespace MotionMediaSaver
 
             txtLog = new TextBox
             {
-                Location = new Point(pad, 306),
+                Location = new Point(pad, 328),
                 Width = 732,
-                Height = 258,
+                Height = 236,
                 Multiline = true,
                 ScrollBars = ScrollBars.Vertical,
                 ReadOnly = true,
@@ -741,7 +750,8 @@ namespace MotionMediaSaver
                 string targetDir = Path.Combine(baseDir, safeFolder);
                 Directory.CreateDirectory(targetDir);
 
-                bool mergeLive = GetCheck(chkMergeLivePhoto);
+                bool androidMotion = GetCheck(chkAndroidMotion);
+                bool appleLive = GetCheck(chkAppleLive);
                 bool convertWebp = GetCheck(chkConvertWebpToJpg);
                 bool keepMp4 = GetCheck(chkKeepLiveMp4);
 
@@ -772,30 +782,45 @@ namespace MotionMediaSaver
                             string tmpImg = Path.Combine(targetDir, "_tmp_" + idx + ".webp");
                             string tmpJpg = Path.Combine(targetDir, "_tmp_" + idx + ".jpg");
                             string mp4Path = Path.Combine(targetDir, keepMp4 ? ("live_" + idx + ".mp4") : ("_tmp_" + idx + ".mp4"));
-                            string outMotion = Path.Combine(targetDir, "MVIMG_" + idx + ".jpg");
 
                             Log(string.Format("  [{0}/{1}] 下载实况照片素材...", idx, rawItems.Count));
                             DownloadFile(imgUrl, tmpImg);
                             DownloadFile(vidUrl, mp4Path);
 
-                            if (mergeLive)
+                            bool needJpg = androidMotion || appleLive || convertWebp;
+                            if (needJpg) ConvertWebpToJpeg(tmpImg, tmpJpg);
+
+                            if (androidMotion)
                             {
-                                ConvertWebpToJpeg(tmpImg, tmpJpg);
+                                string outMotion = Path.Combine(targetDir, "MVIMG_" + idx + ".jpg");
                                 BuildMotionPhoto(tmpJpg, mp4Path, outMotion);
-                                Log(string.Format("  [{0}/{1}] 已合成实况照片 -> MVIMG_{0}.jpg", idx, rawItems.Count));
-                                SafeDelete(tmpImg);
-                                SafeDelete(tmpJpg);
-                                if (!keepMp4) SafeDelete(mp4Path);
+                                Log(string.Format("  [{0}/{1}] 已生成安卓 Motion Photo -> MVIMG_{0}.jpg", idx, rawItems.Count));
                             }
-                            else
+
+                            if (appleLive)
+                            {
+                                string outAppleJpg = Path.Combine(targetDir, "IMG_" + idx.ToString("D4") + ".JPG");
+                                string outAppleMov = Path.Combine(targetDir, "IMG_" + idx.ToString("D4") + ".MOV");
+                                string mode = BuildAppleLivePhoto(tmpJpg, mp4Path, outAppleJpg, outAppleMov);
+                                Log(string.Format("  [{0}/{1}] 已生成苹果 Live Photo ({2}) -> IMG_{3}.JPG + IMG_{3}.MOV", idx, rawItems.Count, mode, idx.ToString("D4")));
+                            }
+
+                            if (!androidMotion && !appleLive)
                             {
                                 string imgOut = Path.Combine(targetDir, "photo_" + idx + (convertWebp ? ".jpg" : ".webp"));
-                                if (convertWebp) { ConvertWebpToJpeg(tmpImg, imgOut); SafeDelete(tmpImg); }
-                                else { if (File.Exists(imgOut)) File.Delete(imgOut); File.Move(tmpImg, imgOut); }
+                                if (File.Exists(imgOut)) File.Delete(imgOut);
+                                File.Move(convertWebp ? tmpJpg : tmpImg, imgOut);
                                 string finalMp4 = Path.Combine(targetDir, "live_" + idx + ".mp4");
                                 if (mp4Path != finalMp4) { if (File.Exists(finalMp4)) File.Delete(finalMp4); File.Move(mp4Path, finalMp4); }
                                 Log(string.Format("  [{0}/{1}] 已分别保存图片与 MP4。", idx, rawItems.Count));
                             }
+                            else
+                            {
+                                if (!keepMp4) SafeDelete(mp4Path);
+                            }
+
+                            SafeDelete(tmpImg);
+                            SafeDelete(tmpJpg);
                         }
                         else if (type == "video" && !string.IsNullOrEmpty(vidUrl))
                         {
@@ -963,6 +988,307 @@ namespace MotionMediaSaver
                 fs.Write(jpgBytes, 2, jpgBytes.Length - 2);
                 fs.Write(mp4Bytes, 0, mp4Bytes.Length);
             }
+        }
+
+        private string BuildAppleLivePhoto(string jpgPath, string mp4Path, string outJpgPath, string outMovPath)
+        {
+            string uuid = Guid.NewGuid().ToString().ToUpperInvariant();
+            WriteAppleLiveJpeg(jpgPath, outJpgPath, uuid);
+
+            string ffmpeg = FindOnPath("ffmpeg.exe");
+            if (!string.IsNullOrEmpty(ffmpeg))
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = ffmpeg,
+                    Arguments = "-y -i \"" + mp4Path + "\" -c copy -movflags +faststart -metadata \"com.apple.quicktime.content.identifier=" + uuid + "\" \"" + outMovPath + "\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    p.WaitForExit(30000);
+                    if (p.ExitCode == 0 && File.Exists(outMovPath) && new FileInfo(outMovPath).Length > 0)
+                    {
+                        return "ffmpeg";
+                    }
+                }
+            }
+
+            WriteAppleLiveMovPure(mp4Path, outMovPath, uuid);
+            return "内置封装";
+        }
+
+        private void WriteAppleLiveJpeg(string jpgPath, string outJpgPath, string uuid)
+        {
+            byte[] jpgBytes = File.ReadAllBytes(jpgPath);
+            if (jpgBytes.Length < 2 || jpgBytes[0] != 0xFF || jpgBytes[1] != 0xD8)
+                throw new Exception("封面 JPEG 文件头无效。");
+
+            // Build minimal Exif APP1 (Big-Endian TIFF) with ExifIFD -> Apple MakerNote tag 0x0011 (ContentIdentifier)
+            byte[] uuidAscii = Encoding.ASCII.GetBytes(uuid + "\0");
+            byte[] mnHeader = Encoding.ASCII.GetBytes("Apple iOS\0\0\x01MM");
+            // MakerNote TIFF is big-endian relative to start of MakerNote (14 bytes header + 2 bytes count + 12 bytes entry + 4 bytes nextIFD + uuid)
+            MemoryStream mn = new MemoryStream();
+            mn.Write(mnHeader, 0, mnHeader.Length); // 14 bytes
+            WriteUInt16BE(mn, 1); // 1 entry
+            WriteUInt16BE(mn, 0x0011); // ContentIdentifier
+            WriteUInt16BE(mn, 2); // ASCII
+            WriteUInt32BE(mn, (uint)uuidAscii.Length);
+            WriteUInt32BE(mn, 14 + 2 + 12 + 4); // offset from MakerNote start = 32
+            WriteUInt32BE(mn, 0); // next IFD = 0
+            mn.Write(uuidAscii, 0, uuidAscii.Length);
+            byte[] mnBytes = mn.ToArray();
+
+            // TIFF layout (offsets relative to TIFF start):
+            // 0..7: "MM\x00\x2A" + IFD0 offset (8)
+            // 8..25: IFD0 (1 entry: ExifIFDPointer 0x8769 -> offset 26) + 4 byte nextIFD=0 (total 18 bytes)
+            // 26..43: ExifIFD (1 entry: MakerNote 0x927C -> offset 44) + 4 byte nextIFD=0 (total 18 bytes)
+            // 44..: MakerNote bytes
+            MemoryStream tiff = new MemoryStream();
+            tiff.Write(new byte[] { (byte)'M', (byte)'M', 0x00, 0x2A }, 0, 4);
+            WriteUInt32BE(tiff, 8);
+            // IFD0
+            WriteUInt16BE(tiff, 1);
+            WriteUInt16BE(tiff, 0x8769); // ExifIFDPointer
+            WriteUInt16BE(tiff, 4); // LONG
+            WriteUInt32BE(tiff, 1);
+            WriteUInt32BE(tiff, 26);
+            WriteUInt32BE(tiff, 0);
+            // ExifIFD
+            WriteUInt16BE(tiff, 1);
+            WriteUInt16BE(tiff, 0x927C); // MakerNote
+            WriteUInt16BE(tiff, 7); // UNDEFINED
+            WriteUInt32BE(tiff, (uint)mnBytes.Length);
+            WriteUInt32BE(tiff, 44);
+            WriteUInt32BE(tiff, 0);
+            tiff.Write(mnBytes, 0, mnBytes.Length);
+            byte[] tiffBytes = tiff.ToArray();
+
+            byte[] exifHeader = Encoding.ASCII.GetBytes("Exif\0\0");
+            int segLen = 2 + exifHeader.Length + tiffBytes.Length;
+            byte[] app1 = new byte[2 + segLen];
+            app1[0] = 0xFF;
+            app1[1] = 0xE1;
+            app1[2] = (byte)((segLen >> 8) & 0xFF);
+            app1[3] = (byte)(segLen & 0xFF);
+            Array.Copy(exifHeader, 0, app1, 4, exifHeader.Length);
+            Array.Copy(tiffBytes, 0, app1, 4 + exifHeader.Length, tiffBytes.Length);
+
+            using (FileStream fs = File.Create(outJpgPath))
+            {
+                fs.Write(jpgBytes, 0, 2);
+                fs.Write(app1, 0, app1.Length);
+                fs.Write(jpgBytes, 2, jpgBytes.Length - 2);
+            }
+        }
+
+        private void WriteAppleLiveMovPure(string mp4Path, string outMovPath, string uuid)
+        {
+            byte[] data = File.ReadAllBytes(mp4Path);
+            byte[] metaBox = BuildQuickTimeMetaBox(uuid);
+
+            // Locate top-level moov and mdat atoms
+            long pos = 0;
+            int moovOffset = -1;
+            int moovSize = 0;
+            int mdatOffset = -1;
+            while (pos + 8 <= data.Length)
+            {
+                uint sz = ReadUInt32BE(data, (int)pos);
+                string type = Encoding.ASCII.GetString(data, (int)pos + 4, 4);
+                long atomLen = sz;
+                if (sz == 1 && pos + 16 <= data.Length)
+                {
+                    atomLen = (long)ReadUInt64BE(data, (int)pos + 8);
+                }
+                else if (sz == 0)
+                {
+                    atomLen = data.Length - pos;
+                }
+                if (atomLen < 8) break;
+                if (type == "moov" && sz >= 8 && sz != 1)
+                {
+                    moovOffset = (int)pos;
+                    moovSize = (int)atomLen;
+                }
+                else if (type == "mdat")
+                {
+                    mdatOffset = (int)pos;
+                }
+                pos += atomLen;
+            }
+
+            if (moovOffset < 0)
+            {
+                File.Copy(mp4Path, outMovPath, true);
+                return;
+            }
+
+            // If moov precedes mdat, shift all stco/co64 offsets inside moov by metaBox.Length
+            byte[] moovCopy = new byte[moovSize];
+            Array.Copy(data, moovOffset, moovCopy, 0, moovSize);
+            if (mdatOffset >= 0 && moovOffset < mdatOffset)
+            {
+                ShiftChunkOffsets(moovCopy, 8, moovCopy.Length, metaBox.Length);
+            }
+
+            uint newMoovSize = (uint)(moovSize + metaBox.Length);
+            moovCopy[0] = (byte)((newMoovSize >> 24) & 0xFF);
+            moovCopy[1] = (byte)((newMoovSize >> 16) & 0xFF);
+            moovCopy[2] = (byte)((newMoovSize >> 8) & 0xFF);
+            moovCopy[3] = (byte)(newMoovSize & 0xFF);
+
+            using (FileStream fs = File.Create(outMovPath))
+            {
+                if (moovOffset > 0) fs.Write(data, 0, moovOffset);
+                fs.Write(moovCopy, 0, moovCopy.Length);
+                fs.Write(metaBox, 0, metaBox.Length);
+                int tailStart = moovOffset + moovSize;
+                if (tailStart < data.Length) fs.Write(data, tailStart, data.Length - tailStart);
+            }
+        }
+
+        private byte[] BuildQuickTimeMetaBox(string uuid)
+        {
+            byte[] keyName = Encoding.ASCII.GetBytes("com.apple.quicktime.content.identifier");
+            byte[] uuidBytes = Encoding.UTF8.GetBytes(uuid);
+
+            // hdlr atom (33 bytes)
+            MemoryStream hdlrPayload = new MemoryStream();
+            WriteUInt32BE(hdlrPayload, 0); // version/flags
+            WriteUInt32BE(hdlrPayload, 0); // predefined
+            hdlrPayload.Write(Encoding.ASCII.GetBytes("mdta"), 0, 4);
+            WriteUInt32BE(hdlrPayload, 0); WriteUInt32BE(hdlrPayload, 0); WriteUInt32BE(hdlrPayload, 0);
+            hdlrPayload.WriteByte(0);
+            byte[] hdlr = MakeAtom("hdlr", hdlrPayload.ToArray());
+
+            // keys atom
+            MemoryStream keysPayload = new MemoryStream();
+            WriteUInt32BE(keysPayload, 0); // version/flags
+            WriteUInt32BE(keysPayload, 1); // entry count
+            WriteUInt32BE(keysPayload, (uint)(8 + keyName.Length));
+            keysPayload.Write(Encoding.ASCII.GetBytes("mdta"), 0, 4);
+            keysPayload.Write(keyName, 0, keyName.Length);
+            byte[] keys = MakeAtom("keys", keysPayload.ToArray());
+
+            // data atom inside ilst item 1
+            MemoryStream dataPayload = new MemoryStream();
+            WriteUInt32BE(dataPayload, 1); // UTF-8 string type
+            WriteUInt32BE(dataPayload, 0); // locale
+            dataPayload.Write(uuidBytes, 0, uuidBytes.Length);
+            byte[] dataAtom = MakeAtom("data", dataPayload.ToArray());
+
+            byte[] item1 = MakeAtom(new byte[] { 0x00, 0x00, 0x00, 0x01 }, dataAtom);
+            byte[] ilst = MakeAtom("ilst", item1);
+
+            MemoryStream metaPayload = new MemoryStream();
+            metaPayload.Write(hdlr, 0, hdlr.Length);
+            metaPayload.Write(keys, 0, keys.Length);
+            metaPayload.Write(ilst, 0, ilst.Length);
+            return MakeAtom("meta", metaPayload.ToArray());
+        }
+
+        private void ShiftChunkOffsets(byte[] buf, int start, int end, int delta)
+        {
+            int p = start;
+            while (p + 8 <= end)
+            {
+                uint sz = ReadUInt32BE(buf, p);
+                if (sz < 8 || p + sz > end) break;
+                string type = Encoding.ASCII.GetString(buf, p + 4, 4);
+                if (type == "trak" || type == "mdia" || type == "minf" || type == "stbl" || type == "edts" || type == "udta")
+                {
+                    ShiftChunkOffsets(buf, p + 8, p + (int)sz, delta);
+                }
+                else if (type == "stco" && p + 16 <= end)
+                {
+                    uint count = ReadUInt32BE(buf, p + 12);
+                    int off = p + 16;
+                    for (uint i = 0; i < count && off + 4 <= p + sz; i++)
+                    {
+                        uint v = ReadUInt32BE(buf, off) + (uint)delta;
+                        buf[off] = (byte)((v >> 24) & 0xFF);
+                        buf[off + 1] = (byte)((v >> 16) & 0xFF);
+                        buf[off + 2] = (byte)((v >> 8) & 0xFF);
+                        buf[off + 3] = (byte)(v & 0xFF);
+                        off += 4;
+                    }
+                }
+                else if (type == "co64" && p + 16 <= end)
+                {
+                    uint count = ReadUInt32BE(buf, p + 12);
+                    int off = p + 16;
+                    for (uint i = 0; i < count && off + 8 <= p + sz; i++)
+                    {
+                        ulong v = ReadUInt64BE(buf, off) + (ulong)delta;
+                        for (int b = 7; b >= 0; b--) { buf[off + (7 - b)] = (byte)((v >> (b * 8)) & 0xFF); }
+                        off += 8;
+                    }
+                }
+                p += (int)sz;
+            }
+        }
+
+        private static byte[] MakeAtom(string type, byte[] payload)
+        {
+            return MakeAtom(Encoding.ASCII.GetBytes(type), payload);
+        }
+
+        private static byte[] MakeAtom(byte[] type4, byte[] payload)
+        {
+            uint len = (uint)(8 + payload.Length);
+            byte[] res = new byte[len];
+            res[0] = (byte)((len >> 24) & 0xFF);
+            res[1] = (byte)((len >> 16) & 0xFF);
+            res[2] = (byte)((len >> 8) & 0xFF);
+            res[3] = (byte)(len & 0xFF);
+            Array.Copy(type4, 0, res, 4, 4);
+            Array.Copy(payload, 0, res, 8, payload.Length);
+            return res;
+        }
+
+        private static void WriteUInt16BE(Stream s, ushort v)
+        {
+            s.WriteByte((byte)((v >> 8) & 0xFF));
+            s.WriteByte((byte)(v & 0xFF));
+        }
+
+        private static void WriteUInt32BE(Stream s, uint v)
+        {
+            s.WriteByte((byte)((v >> 24) & 0xFF));
+            s.WriteByte((byte)((v >> 16) & 0xFF));
+            s.WriteByte((byte)((v >> 8) & 0xFF));
+            s.WriteByte((byte)(v & 0xFF));
+        }
+
+        private static uint ReadUInt32BE(byte[] b, int o)
+        {
+            return ((uint)b[o] << 24) | ((uint)b[o + 1] << 16) | ((uint)b[o + 2] << 8) | b[o + 3];
+        }
+
+        private static ulong ReadUInt64BE(byte[] b, int o)
+        {
+            ulong hi = ReadUInt32BE(b, o);
+            ulong lo = ReadUInt32BE(b, o + 4);
+            return (hi << 32) | lo;
+        }
+
+        private static string FindOnPath(string fileName)
+        {
+            string envPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (string p in envPath.Split(';'))
+            {
+                try
+                {
+                    string full = Path.Combine(p.Trim(), fileName);
+                    if (File.Exists(full)) return full;
+                }
+                catch { }
+            }
+            return null;
         }
 
         private string GetConsoleSnippet()
